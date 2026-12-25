@@ -96,6 +96,8 @@
   const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) if (a[k] != null) e.setAttribute(k, a[k]); return e; };
   const txt = (x, y, s, a) => { const t = el('text', a); t.setAttribute('x', x); t.setAttribute('y', y); t.textContent = s; return t; };
   const nf = (n) => n.toLocaleString('ko-KR');
+  const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ESC_MAP[ch]);
 
   let tipEl = null;
   function tip(host, target, html) {
@@ -200,7 +202,7 @@
       s.appendChild(el('rect', { x: L, y: yy + 4, width: Math.max(1, x(t.n) - L), height: 15, rx: 4, fill: t.n ? C_BAD : C_GOOD, opacity: t.n ? 1 : 0.28 }));
       s.appendChild(txt(x(t.n) + 8, yy + 16, t.n + '회', { class: 'g-val' }));
       const hit = el('rect', { x: L, y: yy, width: W - L - R, height: rowH, fill: 'transparent' });
-      tip(host, hit, `<b>${t.label}</b><br>임계 초과 ${t.n}회 / ${rows.length}일`);
+      tip(host, hit, `<b>${escapeHtml(t.label)}</b><br>임계 초과 ${t.n}회 / ${rows.length}일`);
       s.appendChild(hit);
     });
     host.appendChild(s);
@@ -249,17 +251,22 @@
     el.innerHTML = `<div class="ovg-ai-loading">AI 요약 생성 중…</div>`;
     fetchAiSummary(lineId, weekLabel, statsData)
       .then((data) => { saveAiCache(lineId, weekLabel, data); showAi(el, data); })
-      .catch((err) => { el.innerHTML = `<div class="ovg-ai-err">AI 요약을 불러오지 못했습니다 — ${err.message}</div>`; });
+      .catch((err) => {
+        const msg = err && err.message != null ? err.message : err;
+        el.innerHTML = `<div class="ovg-ai-err">AI 요약을 불러오지 못했습니다 — ${escapeHtml(msg)}</div>`;
+      });
   }
 
   function showAi(el, data) {
-    const imps = (data.improvements || []).map((s) => `<li>${s}</li>`).join('');
-    const ts = data.generated_at ? new Date(data.generated_at).toLocaleString('ko-KR', { hour12: false }) : '';
+    const safe = data && typeof data === 'object' ? data : {};
+    const imps = (Array.isArray(safe.improvements) ? safe.improvements : [])
+      .map((s) => `<li>${escapeHtml(s)}</li>`).join('');
+    const ts = safe.generated_at ? new Date(safe.generated_at).toLocaleString('ko-KR', { hour12: false }) : '';
     el.innerHTML = `
       <div class="ovg-ai-badge">AI 분석</div>
-      <p class="ovg-ai-summary">${data.summary || ''}</p>
+      <p class="ovg-ai-summary">${escapeHtml(safe.summary || '')}</p>
       ${imps ? `<ul class="ovg-ai-imps">${imps}</ul>` : ''}
-      ${ts ? `<p class="ovg-ai-ts">생성 시각: ${ts}</p>` : ''}`;
+      ${ts ? `<p class="ovg-ai-ts">생성 시각: ${escapeHtml(ts)}</p>` : ''}`;
   }
 
   /* ================= 주간 이메일 구독 ================= */
@@ -368,14 +375,14 @@
       <div class="ovg-field">
         <label for="ovg-email">받을 이메일 주소</label>
         <input id="ovg-email" type="email" inputmode="email" autocomplete="email"
-               placeholder="name@company.com" value="${sub.email || ''}">
+               placeholder="name@company.com" value="${escapeHtml(sub.email || '')}">
       </div>
       <div class="ovg-field">
         <label for="ovg-day">발송 요일</label>
         <select id="ovg-day">${['월', '화', '수', '목', '금', '토', '일']
           .map((d, i) => `<option value="${i}"${Number(sub.day ?? 0) === i ? ' selected' : ''}>${d}요일 오전 9시</option>`).join('')}</select>
       </div>
-      <p class="ovg-field-n">LINE ${line.id} 의 주간 생산 통계를 매주 정해진 시각에 보냅니다.</p>
+      <p class="ovg-field-n">LINE ${escapeHtml(line.id)} 의 주간 생산 통계를 매주 정해진 시각에 보냅니다.</p>
       <div class="ovg-sub-a">
         <button type="button" class="ovg-sub-save">구독 저장</button>
         ${sub.email ? '<button type="button" class="ovg-sub-off">구독 해지</button>' : ''}
